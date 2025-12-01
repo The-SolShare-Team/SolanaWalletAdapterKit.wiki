@@ -1106,7 +1106,7 @@ func sendTokens(
 
 ## See Also
 
-- [Getting Started Guide](Getting Started)
+- [Getting Started Guide](Getting-Started)
 - [API Reference](https://swak.solshare.team/documentation/)
 - [Examples](Examples)
 - [Architecture](Architecture)
