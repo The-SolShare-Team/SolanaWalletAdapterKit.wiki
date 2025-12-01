@@ -147,7 +147,7 @@ let tx = try Transaction(feePayer: wallet.publicKey!, blockhash: blockhash) {
 let result = try await wallet.signAndSendTransaction(transaction: tx)
 ```
 
-### Token Transfer
+### Token Transfer Transaction
 
 ```swift
 let tx = try Transaction(feePayer: wallet.publicKey!, blockhash: blockhash) {
@@ -165,6 +165,7 @@ let tx = try Transaction(feePayer: wallet.publicKey!, blockhash: blockhash) {
 ```swift
 let message = "Sign this".data(using: .utf8)!
 let result = try await wallet.signMessage(message: message, display: .utf8)
+print(result.signature)
 ```
 
 ### Persistent Sessions
