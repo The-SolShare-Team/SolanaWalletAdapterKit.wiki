@@ -5,6 +5,7 @@ Practical examples and complete implementations for common use cases with Solana
 ## Table of Contents
 
 - [Complete SwiftUI App](#complete-swiftui-app)
+- [Starting Example](#starting-example)
 - [Wallet Connection View](#wallet-connection-view)
 - [SOL Transfer View](#sol-transfer-view)
 - [Token Transfer View](#token-transfer-view)
@@ -18,193 +19,201 @@ Practical examples and complete implementations for common use cases with Solana
 
 ## Complete SwiftUI App
 
-A complete demo app can be found in the accompanying repository [DemoAppWalletAdapterKit](https://github.com/The-SolShare-Team/DemoAppSolanaWalletAdapterKit).
+A demo app can be found in the accompanying repository [DemoAppWalletAdapterKit](https://github.com/The-SolShare-Team/DemoAppSolanaWalletAdapterKit).
 
 ---
 
-## Wallet Connection View
-
-Complete wallet selection and connection UI.
-
+## Full Starting Example
 ```swift
 import SwiftUI
 import SolanaWalletAdapterKit
 
-struct WalletSelectionView: View {
-    @EnvironmentObject var walletManager: WalletManager
-    @State private var isConnecting = false
+// MARK: - App Entry Point
 
-    var body: some View {
-        VStack(spacing: 20) {
-            Text("Connect Wallet")
-                .font(.title)
-                .fontWeight(.bold)
-
-            if let error = walletManager.errorMessage {
-                Text(error)
-                    .foregroundColor(.red)
-                    .font(.caption)
-                    .padding()
-                    .background(Color.red.opacity(0.1))
-                    .cornerRadius(8)
-            }
-
-            VStack(spacing: 12) {
-                WalletButton(
-                    name: "Phantom",
-                    icon: "phantom-icon",
-                    type: .phantom,
-                    isConnecting: $isConnecting
-                )
-
-                WalletButton(
-                    name: "Solflare",
-                    icon: "solflare-icon",
-                    type: .solflare,
-                    isConnecting: $isConnecting
-                )
-
-                WalletButton(
-                    name: "Backpack",
-                    icon: "backpack-icon",
-                    type: .backpack,
-                    isConnecting: $isConnecting
-                )
-            }
-        }
+@main
+struct MySolanaApp: App {
+    init() {
+        // Register the callback scheme used for deep link responses
+        SolanaWalletAdapter.registerCallbackScheme("yourapp")
     }
-}
 
-struct WalletButton: View {
-    @EnvironmentObject var walletManager: WalletManager
-
-    let name: String
-    let icon: String
-    let type: WalletType
-    @Binding var isConnecting: Bool
-
-    var body: some View {
-        Button(action: {
-            Task {
-                isConnecting = true
-                await walletManager.connect(type)
-                isConnecting = false
-            }
-        }) {
-            HStack {
-                Image(systemName: "wallet.pass")
-                    .font(.title2)
-
-                Text(name)
-                    .font(.headline)
-
-                Spacer()
-
-                if isConnecting {
-                    ProgressView()
-                } else {
-                    Image(systemName: "chevron.right")
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .onOpenURL { url in
+                    SolanaWalletAdapter.handleOnOpenURL(url)
                 }
-            }
-            .padding()
-            .background(Color.blue)
-            .foregroundColor(.white)
-            .cornerRadius(12)
         }
-        .disabled(isConnecting)
     }
 }
-```
 
-### Connected State View
+// MARK: - ViewModel
 
-```swift
-import SwiftUI
-import SolanaWalletAdapterKit
+@MainActor
+class WalletViewModel: ObservableObject {
+    @Published var connectedWallet: (any Wallet)?
+    @Published var statusMessage = "Ready"
 
-struct ConnectedView: View {
-    @EnvironmentObject var walletManager: WalletManager
+    private let rpc = SolanaRPCClient(endpoint: .devnet)
+
+    // Persistent session manager
+    let manager = WalletConnectionManager(
+        availableWallets: [
+            PhantomWallet.self,
+            SolflareWallet.self,
+            BackpackWallet.self
+        ],
+        storage: KeychainStorage()
+    )
+
+    init() {
+        Task {
+            await recoverExistingSessions()
+        }
+    }
+
+    func recoverExistingSessions() async {
+        do {
+            try await manager.recoverWallets()
+            if let first = manager.wallets.values.first {
+                connectedWallet = first
+                statusMessage = "Recovered: \(first.walletName)"
+            }
+        } catch {
+            statusMessage = "Failed to recover sessions: \(error)"
+        }
+    }
+
+    // MARK: - Connect
+
+    func connectPhantom() async {
+        let identity = AppIdentity(
+            name: "My Solana App",
+            url: URL(string: "https://myapp.com")!,
+            icon: "https://myapp.com/icon.png"
+        )
+
+        guard PhantomWallet.isProbablyAvailable() else {
+            statusMessage = "Phantom is not installed"
+            return
+        }
+
+        do {
+            try await manager.pair(
+                PhantomWallet.self,
+                for: identity,
+                cluster: .devnet
+            )
+            connectedWallet = manager.wallets[.phantom]
+            statusMessage = "Connected to Phantom!"
+        } catch {
+            statusMessage = "Connection failed: \(error)"
+        }
+    }
+
+    // MARK: - Send Transaction Example
+
+    func sendTestTransaction() async {
+        guard let wallet = connectedWallet,
+              let publicKey = wallet.publicKey
+        else {
+            statusMessage = "No wallet connected"
+            return
+        }
+
+        do {
+            // 1. Get blockhash
+            let blockhashInfo = try await rpc.getLatestBlockhash()
+
+            // 2. Build a transaction
+            let tx = try Transaction(
+                feePayer: publicKey,
+                blockhash: blockhashInfo.blockhash
+            ) {
+                SystemProgram.transfer(
+                    from: publicKey,
+                    to: publicKey, // sending to self (example)
+                    lamports: 100_000
+                )
+            }
+
+            // 3. Sign + send
+            let result = try await wallet.signAndSendTransaction(
+                transaction: tx,
+                sendOptions: SendOptions(
+                    skipPreflight: false,
+                    preflightCommitment: .confirmed
+                )
+            )
+
+            statusMessage = "Transaction sent! Signature: \(result.signature)"
+
+        } catch SolanaWalletAdapterError.userRejectedRequest {
+            statusMessage = "User rejected the request"
+        } catch {
+            statusMessage = "Error: \(error)"
+        }
+    }
+
+    // MARK: - Disconnect
+
+    func disconnect() async {
+        guard let wallet = connectedWallet,
+              let pubkey = wallet.publicKey
+        else {
+            statusMessage = "No wallet to disconnect"
+            return
+        }
+
+        try? await wallet.disconnect()
+        try? await manager.unpair(publicKey: pubkey)
+
+        connectedWallet = nil
+        statusMessage = "Disconnected"
+    }
+}
+
+// MARK: - UI
+
+struct ContentView: View {
+    @StateObject var vm = WalletViewModel()
 
     var body: some View {
         VStack(spacing: 24) {
-            // Wallet Info
-            VStack(spacing: 8) {
-                Text("Connected")
-                    .font(.headline)
-                    .foregroundColor(.green)
 
-                if let publicKey = walletManager.publicKey {
-                    Text(publicKey.base58EncodedString)
-                        .font(.system(.caption, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .padding(.horizontal)
-                }
+            Text("SolanaWalletAdapterKit Demo")
+                .font(.title.bold())
 
-                if let type = walletManager.walletType {
-                    Text(type.rawValue.capitalized)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-            .padding()
-            .background(Color.green.opacity(0.1))
-            .cornerRadius(12)
+            Text(vm.statusMessage)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
 
-            // Actions
-            VStack(spacing: 12) {
-                NavigationLink(destination: TransferSOLView()) {
-                    ActionButton(title: "Send SOL", icon: "paperplane")
+            if vm.connectedWallet == nil {
+                Button("Connect Phantom") {
+                    Task { await vm.connectPhantom() }
                 }
+                .buttonStyle(.borderedProminent)
+            } else {
+                Button("Send Test Transaction") {
+                    Task { await vm.sendTestTransaction() }
+                }
+                .buttonStyle(.bordered)
 
-                NavigationLink(destination: TransferTokenView()) {
-                    ActionButton(title: "Send Tokens", icon: "doc.on.doc")
+                Button("Disconnect") {
+                    Task { await vm.disconnect() }
                 }
-
-                NavigationLink(destination: SignMessageView()) {
-                    ActionButton(title: "Sign Message", icon: "signature")
-                }
+                .buttonStyle(.bordered)
+                .tint(.red)
             }
 
             Spacer()
-
-            // Disconnect Button
-            Button(action: {
-                Task {
-                    await walletManager.disconnect()
-                }
-            }) {
-                Text("Disconnect")
-                    .foregroundColor(.red)
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(Color.red.opacity(0.1))
-                    .cornerRadius(12)
-            }
-        }
-    }
-}
-
-struct ActionButton: View {
-    let title: String
-    let icon: String
-
-    var body: some View {
-        HStack {
-            Image(systemName: icon)
-            Text(title)
-            Spacer()
-            Image(systemName: "chevron.right")
         }
         .padding()
-        .background(Color.blue)
-        .foregroundColor(.white)
-        .cornerRadius(12)
     }
 }
-```
 
----
+```
 
 ## SOL Transfer View
 
@@ -215,7 +224,7 @@ import SwiftUI
 import SolanaWalletAdapterKit
 
 struct TransferSOLView: View {
-    @EnvironmentObject var walletManager: WalletManager
+    @EnvironmentObject var walletManager: WalletConnectionManager
     @Environment(\.dismiss) var dismiss
 
     @State private var recipientAddress = ""
@@ -297,7 +306,7 @@ struct TransferSOLView: View {
             successSignature = nil
 
             do {
-                guard let wallet = walletManager.connectedWallet else {
+                guard let wallet = walletManager.connectedWallets[0] else {
                     throw SolanaWalletAdapterError.notConnected
                 }
 
@@ -308,7 +317,7 @@ struct TransferSOLView: View {
                 let lamports = UInt64(amountDouble * 1_000_000_000)
 
                 // Validate recipient
-                let recipient = try PublicKey(recipientAddress)
+                let recipient = try PublicKey(string: recipientAddress)
 
                 // Create RPC client
                 let rpc = SolanaRPCClient(endpoint: .mainnet)
@@ -336,7 +345,7 @@ struct TransferSOLView: View {
                 }
 
                 // Sign and send
-                let result = try await (wallet as! PhantomWallet).signAndSendTransaction(
+                let result = try await wallet.signAndSendTransaction(
                     transaction: transaction,
                     sendOptions: SendOptions(
                         maxRetries: 3,
@@ -381,7 +390,7 @@ import SwiftUI
 import SolanaWalletAdapterKit
 
 struct TransferTokenView: View {
-    @EnvironmentObject var walletManager: WalletManager
+    @EnvironmentObject var walletManager: WalletConnectionManager
     @Environment(\.dismiss) var dismiss
 
     @State private var tokenMint = ""
