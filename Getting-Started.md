@@ -335,6 +335,8 @@ class WalletManager: ObservableObject {
 }
 ```
 
+> [See the full example:](Examples)
+
 ##Next Steps
 
 Now that you've set up basic wallet integration, explore:
