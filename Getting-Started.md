@@ -226,86 +226,6 @@ When you call `connect()`:
 3. The wallet returns to your app with the public key
 4. The connection is established with encrypted session keys
 
-### Complete Example
-
-```swift
-import SwiftUI
-import SolanaWalletAdapterKit
-
-struct WalletConnectView: View {
-    @State private var wallet: PhantomWallet?
-    @State private var connectionStatus = "Not Connected"
-    @State private var publicKey = ""
-
-    let appIdentity = AppIdentity(
-        name: "My Solana App",
-        url: URL(string: "https://myapp.com")!,
-        icon: "https://myapp.com/icon.png"
-    )
-
-    var body: some View {
-        VStack(spacing: 20) {
-            Text(connectionStatus)
-                .font(.headline)
-
-            if !publicKey.isEmpty {
-                Text("Public Key:")
-                    .font(.caption)
-                Text(publicKey)
-                    .font(.system(.caption, design: .monospaced))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Button("Connect Phantom") {
-                Task {
-                    await connectWallet()
-                }
-            }
-            .disabled(wallet?.isConnected == true)
-
-            Button("Disconnect") {
-                Task {
-                    await disconnectWallet()
-                }
-            }
-            .disabled(wallet?.isConnected == false)
-        }
-        .padding()
-    }
-
-    func connectWallet() async {
-        guard PhantomWallet.isProbablyAvailable() else {
-            connectionStatus = "Phantom not installed"
-            return
-        }
-
-        var newWallet = PhantomWallet(for: appIdentity, cluster: .devnet)
-
-        do {
-            try await newWallet.connect()
-            wallet = newWallet
-            connectionStatus = "Connected"
-            publicKey = newWallet.publicKey!.base58EncodedString
-        } catch {
-            connectionStatus = "Connection failed: \(error.localizedDescription)"
-        }
-    }
-
-    func disconnectWallet() async {
-        guard var wallet = wallet else { return }
-
-        do {
-            try await wallet.disconnect()
-            self.wallet = nil
-            connectionStatus = "Disconnected"
-            publicKey = ""
-        } catch {
-            connectionStatus = "Disconnect failed: \(error.localizedDescription)"
-        }
-    }
-}
-```
 
 ## Building Transactions
 
@@ -319,16 +239,12 @@ let rpc = SolanaRPCClient(endpoint: .devnet)
 
 ### Step 2: Get a Recent Blockhash
 
-Every transaction needs a recent blockhash:
-
 ```swift
 let blockhashResult = try await rpc.getLatestBlockhash()
 let blockhash = blockhashResult.blockhash
 ```
 
 ### Step 3: Build a Transaction
-
-Use the declarative transaction builder:
 
 ```swift
 let transaction = try Transaction(
@@ -365,51 +281,16 @@ do {
 }
 ```
 
-### Complete Transaction Example
-
-```swift
-func sendSOL(to recipient: String, amount: UInt64) async throws -> String {
-    guard let wallet = wallet, wallet.isConnected else {
-        throw SolanaWalletAdapterError.notConnected
-    }
-
-    // Get recent blockhash
-    let rpc = SolanaRPCClient(endpoint: .devnet)
-    let blockhash = try await rpc.getLatestBlockhash().blockhash
-
-    // Build transaction
-    let transaction = try Transaction(
-        feePayer: wallet.publicKey!,
-        blockhash: blockhash
-    ) {
-        SystemProgram.transfer(
-            from: wallet.publicKey!,
-            to: recipient,
-            lamports: Int64(amount)
-        )
-    }
-
-    // Sign and send
-    let result = try await wallet.signAndSendTransaction(
-        transaction: transaction,
-        sendOptions: SendOptions(
-            maxRetries: 3,
-            skipPreflight: false,
-            preflightCommitment: .confirmed
-        )
-    )
-
-    return result.signature
-}
-```
 
 ## Managing Persistent Sessions
 
-Use `WalletConnectionManager` to maintain wallet connections across app launches.
+Use the `WalletConnectionManager` to maintain wallet connections across app launches. The manager manages a list of connected wallets (of any provider), and integrates with iOS keychain by default.
 
 ### Setup
 
 ```swift
+import SolanaWalletAdapterKit
+
 class WalletManager: ObservableObject {
     @Published var connectedWallets: [WalletType: any Wallet] = [:]
 
@@ -422,7 +303,7 @@ class WalletManager: ObservableObject {
                 SolflareWallet.self,
                 BackpackWallet.self
             ],
-            storage: KeychainStorage()
+            storage: KeychainStorage() // default
         )
     }
 
@@ -447,49 +328,18 @@ class WalletManager: ObservableObject {
         connectedWallets = manager.wallets
     }
 
-    func disconnectWallet(_ type: WalletType) async throws {
-        try await manager.unpair(walletType: type)
+    func disconnectWallet(_ wallet: Wallet) async throws {
+        try await manager.unpair(&wallet)
         connectedWallets = manager.wallets
     }
 }
 ```
 
-### Usage
-
-```swift
-@main
-struct MyApp: App {
-    @StateObject private var walletManager = WalletManager()
-
-    init() {
-        SolanaWalletAdapter.registerCallbackScheme("yourapp")
-    }
-
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-                .environmentObject(walletManager)
-                .onOpenURL { url in
-                    SolanaWalletAdapter.handleOnOpenURL(url)
-                }
-                .task {
-                    try? await walletManager.recoverSessions()
-                }
-        }
-    }
-}
-```
 ##Next Steps
 
 Now that you've set up basic wallet integration, explore:
 
-- [API Reference](https://swak.solshare.team/documentation/) - Complete API documentation
-- [Transaction Building Guide](Transactions) - Advanced transaction patterns
-- [Examples](Examples) - Complete example applications
-- [Architecture](Architecture) - Understanding how it works
-
-## Getting Help
-
-- Check the [API Reference](https://swak.solshare.team/documentation/) for detailed documentation
-- Review [Examples](Examples) for common patterns
-- Open an issue on [GitHub](https://github.com/The-SolShare-Team/SolanaWalletAdapterKit/issues)
+- [API Reference](https://swak.solshare.team/documentation/)
+- [Transactions](Transactions)
+- [Examples](Examples) 
+- [Architecture](Architecture)
