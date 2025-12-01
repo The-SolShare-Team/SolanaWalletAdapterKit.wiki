@@ -335,7 +335,7 @@ class WalletManager: ObservableObject {
 }
 ```
 
-> [See the full example:](Examples)
+> [See the full example:](https://github.com/The-SolShare-Team/SolanaWalletAdapterKit/wiki/Examples#starting-example)
 
 ##Next Steps
 
