@@ -191,12 +191,6 @@ try await manager.pair(PhantomWallet.self, for: appIdentity, cluster: .mainnet)
 - [Examples](Examples)
 - [Architecture](Architecture)
 
-### Requirements
-
-- iOS 14.0+ / macOS 11.0+
-- Swift 6.2+
-- Xcode 16.0+
-
 ### License
 
 See repository license.
