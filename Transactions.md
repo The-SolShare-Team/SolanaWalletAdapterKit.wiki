@@ -68,14 +68,15 @@ SolanaWalletAdapterKit provides a declarative DSL for building instructions.
 
 ```swift
 let tx = try Transaction(feePayer: wallet.publicKey!, blockhash: blockhash) {
-    // Static instruction
+    // Multiple Static instruction
     MemoProgram.publishMemo(account: wallet.publicKey!, memo: "Batch transfer")
+    SystemProgram.transfer( from: wallet.publicKey!, to: "recipientPublicKey", lamports: 10_000_000)
 
     // Loop
     for recipient in recipients {
         SystemProgram.transfer(
             from: wallet.publicKey!,
-            to: recipient.address,
+            to: recipient.publicKey,
             lamports: recipient.amount
         )
     }
@@ -87,9 +88,6 @@ let tx = try Transaction(feePayer: wallet.publicKey!, blockhash: blockhash) {
             memo: "Large transaction"
         )
     }
-
-    // Array
-    additionalInstructions
 }
 ```
 
