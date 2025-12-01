@@ -86,11 +86,6 @@ SolanaWalletAdapterKit is designed as a layered architecture with clear separati
 
 **Dependencies:** None (foundation layer)
 
-**Design Notes:**
-- Immutable, pure functions
-- No side effects
-- Thread-safe by design
-
 ---
 
 ### 2. Salt Module
@@ -108,12 +103,6 @@ SolanaWalletAdapterKit is designed as a layered architecture with clear separati
 **Dependencies:**
 - TweetNacl (external)
 - Salkt.swift (external)
-
-**Design Notes:**
-- Thin wrapper over C-based crypto libraries
-- Type-safe Swift API
-- No state - pure functional interface
-
 ---
 
 ### 3. SolanaTransactions Module
@@ -154,12 +143,6 @@ Transaction(feePayer: blockhash: ) {
 - Salt (cryptography)
 - Swift Collections (ordered sets)
 
-**Design Notes:**
-- Value types (structs) for immutability
-- Declarative API using result builders
-- Type-safe instruction building
-- Supports both Legacy and Versioned message formats
-
 ---
 
 ### 4. SolanaRPC Module
@@ -189,13 +172,6 @@ SolanaRPCClient(endpoint: .mainnet)
 - SolanaTransactions
 - SwiftBorsh
 - Foundation (URLSession)
-
-**Design Notes:**
-- Async/await based API
-- Generic `fetch()` method for extensibility
-- Type-safe request/response structures
-- Automatic JSON-RPC 2.0 envelope handling
-
 ---
 
 ### 5. SolanaWalletAdapterKit Module
@@ -248,31 +224,12 @@ SolanaWalletAdapter.handleOnOpenURL(url)
 **`DeeplinkFetcher`** - Manages async deeplink requests/responses.
 
 **Flow:**
-
-1. Generate a unique callback URL  
-        Used by the wallet to return the result.
-
-2. Register a temporary callback handler  
-        Maps the callback URL to this specific request.
-
-3. Open the wallet via deeplink  
-        Sends the request payload to the selected wallet app.
-
-4. Wait for a response (with timeout)  
-        Suspends execution until a response arrives or the request times out.
-
-5. Parse and return the response  
-        Decodes and validates the wallet’s returned data.
-
-6. Cleanup  
-        Unregisters the handler and frees resources.
-
-
-**Design:**
-- One fetcher per request
-- Timeout handling (default 30s)
-- Automatic cleanup
-- Type-safe response parsing
+1. Generate a unique callback URL to be used by the wallet to return the result.
+2. Register a temporary callback handler and maps the callback URL to this specific request.
+3. Open the wallet via deeplink and sends the request payload to the selected wallet app.
+4. Wait for a response (with timeout), suspending execution until a response arrives or the request times out.
+5. Parse and return the response by decoding and validating the wallet’s returned data.
+6. Cleanup and unregisters the handler and frees resources.
 
 #### 5.4 Connection Management
 
@@ -313,13 +270,6 @@ SavedWalletConnection {
 - All other modules
 - SimpleKeychain
 - Foundation
-
-**Design Notes:**
-- Protocol-oriented design for testability
-- Mutation via `inout self` for value types
-- Encrypted communication via Diffie-Hellman
-- Persistent session management
-
 ---
 
 ## Deeplink Communication Flow
@@ -393,12 +343,6 @@ SolanaWalletAdapterKit uses Curve25519 Diffie-Hellman for encrypted communicatio
 - Each message has unique 24-byte nonce
 - Ciphertext includes authentication tag
 - Prevents tampering and replay attacks
-
-**Security Properties:**
-- Forward secrecy (ephemeral keys)
-- Authentication (via NaCl box)
-- Confidentiality (symmetric encryption)
-- Integrity (authenticated encryption)
 
 ### Session Management
 
@@ -549,101 +493,6 @@ DeeplinkWalletConnection {
 }
 ```
 
-## Design Principles
-
-### 1. Protocol-Oriented Design
-
-- `Wallet` protocol for wallet abstraction
-- `SecureStorage` protocol for storage abstraction
-- `DeeplinkWallet` protocol for deeplink wallets
-- Easy to add new wallet types or storage backends
-
-### 2. Value Semantics
-
-- Structs for most types (PublicKey, Transaction, etc.)
-- Immutability by default
-- Explicit mutation with `inout self`
-- Thread-safe value types
-
-### 3. Type Safety
-
-- Strong typing for public keys, signatures, blockhashes
-- No raw strings or byte arrays in public API
-- Compile-time guarantees for instruction parameters
-- Generic programming for extensibility
-
-### 4. Swift Concurrency
-
-- Async/await for all asynchronous operations
-- No completion handlers or callbacks
-- Structured concurrency with task groups
-- Actor-based synchronization where needed
-
-### 5. Error Handling
-
-- Typed errors (not NSError)
-- Specific error cases for each domain
-- Error messages include context
-- No silent failures
-
-### 6. Declarative APIs
-
-- Result builders for transaction construction
-- SwiftUI-style declarative syntax
-- Readable, self-documenting code
-- Composable instruction building
-
-### 7. Minimal External Dependencies
-
-- Only essential external packages
-- Prefer Swift standard library
-- Thin wrappers over C libraries
-- No unnecessary abstractions
-
----
-
-## Threading Model
-
-### Concurrency Architecture
-
-**Thread-Safe Components:**
-- All value types (PublicKey, Transaction, etc.)
-- `SolanaWalletAdapter` (uses locks for shared state)
-- `DeeplinkFetcher` (actor-isolated continuations)
-
-**Main Thread Requirements:**
-- Deeplink URL opening (requires main thread on iOS)
-- None of the public APIs require main thread
-
-**Async Operations:**
-- All network requests (RPC client)
-- All wallet operations (connect, sign, send)
-- Storage operations (Keychain access)
-
-**Isolation:**
-```swift
-// SolanaWalletAdapter uses locks for thread-safety
-private static var lock = NSLock()
-private static var callbackHandlers: [String: (URL) -> Void] = [:]
-
-// DeeplinkFetcher uses continuations for async/await
-await withCheckedThrowingContinuation { continuation in
-    // Register handler
-    // Wait for callback
-    // Resume continuation
-}
-```
-
-### Best Practices
-
-1. **Never Block Main Thread:** All operations are async
-2. **No Shared Mutable State:** Except SolanaWalletAdapter (synchronized)
-3. **Structured Concurrency:** Use async/await, not callbacks
-4. **Cancellation Support:** Timeout handling for deeplink operations
-5. **Thread-Safe by Design:** Value types eliminate data races
-
----
-
 ## Extensibility Points
 
 ### Adding New Wallets
@@ -717,83 +566,6 @@ let manager = WalletConnectionManager(
     storage: MyStorage()
 )
 ```
-
----
-
-## Performance Considerations
-
-### Optimizations
-
-1. **Lazy Initialization:** Wallets created only when needed
-2. **Connection Reuse:** Persistent sessions avoid re-connection overhead
-3. **Minimal Encoding:** Efficient Borsh serialization
-4. **Cached Blockhashes:** Can reuse for ~60 seconds
-5. **Parallel Requests:** Multiple wallets can operate concurrently
-
-### Resource Usage
-
-- **Memory:** Minimal - mostly value types on stack
-- **Storage:** Small - only connection data (~200 bytes per wallet)
-- **Network:** RPC calls only when explicitly requested
-- **CPU:** Crypto operations (signing, DH) are fast (~1ms)
-
-### Scalability
-
-- **Multiple Wallets:** No limit on concurrent connections
-- **Transaction Size:** Supports up to 1232 bytes (Solana limit)
-- **Batch Operations:** `signAllTransactions` for multiple txs
----
-
-## Security Considerations
-
-### Threat Model
-
-**Protected Against:**
-- Man-in-the-middle attacks (encrypted communication)
-- Replay attacks (unique nonces)
-- Tampering (authenticated encryption)
-- Session hijacking (ephemeral keys)
-- Key extraction (Keychain protection)
-
-**Out of Scope:**
-- Device compromise (can't protect against malware)
-- Malicious wallet apps (user must trust wallet)
-- Phishing (user must verify app identity)
-
-### Security Best Practices
-
-1. **Use `.whenUnlockedThisDeviceOnly`:** Default Keychain accessibility
-2. **Validate Wallet Responses:** Type-safe parsing prevents injection
-3. **Timeout Requests:** Prevent indefinite waiting
-4. **Clear Sensitive Data:** Disconnect clears encryption keys
-5. **No Key Logging:** Never log private keys or shared secrets
-
----
-
-## Testing Strategy
-
-### Unit Tests
-
-- Pure functions (Base58, crypto operations)
-- Transaction building logic
-- Account ordering and deduplication
-- Serialization/deserialization
-
-### Integration Tests
-
-- RPC client with devnet
-- Transaction signing flow (requires manual wallet interaction)
-- Connection recovery from storage
-
-### Testability Features
-
-- Protocol-based design (easy to mock)
-- Dependency injection (custom storage)
-- Value types (easy to construct test data)
-- No hidden global state (except SolanaWalletAdapter)
-
----
-
 ## See Also
 
 - [Getting Started Guide](Getting-Started)
