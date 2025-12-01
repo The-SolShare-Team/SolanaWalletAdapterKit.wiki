@@ -182,11 +182,11 @@ try await manager.recoverWallets()
 try await manager.pair(PhantomWallet.self, for: appIdentity, cluster: .mainnet)
 ```
 
-# Exploring the Wiki
+# Documentation
 
 - [Home](Home)
 - [Getting Started](GettingStarted)
-- [API Reference](API)
+- [API Reference](https://swak.solshare.team/documentation/)
 - [Transactions](Transactions)
 - [Examples](Examples)
 - [Architecture](Architecture)
