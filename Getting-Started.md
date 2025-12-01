@@ -195,7 +195,7 @@ var wallet = PhantomWallet(for: appIdentity, cluster: .devnet)
 - `.testnet` - Solana testnet
 - `.devnet` - Solana devnet
 
-> ⚠️ **Backpack Warning:** Backpack currently only supports `.mainnet` cluster. To use custom RPC endpoints, check out [Backpack's documentaton on adding developer testnets](https://support.backpack.exchange/wallet/actions/add-developer-testnets)
+> ⚠️ **Warning:** Backpack currently only supports `.mainnet` cluster. To use custom RPC endpoints, check out [Backpack's documentaton on adding developer testnets](https://support.backpack.exchange/wallet/actions/add-developer-testnets)
 
 ### Step 3: Check Wallet Availability
 
