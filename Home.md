@@ -186,7 +186,7 @@ try await manager.pair(PhantomWallet.self, for: appIdentity, cluster: .mainnet)
 
 - [Home](Home)
 - [Getting Started](GettingStarted)
-- [API Reference](https://swak.solshare.team/documentation/)
+- [API Reference](https://swak.solshare.team/documentation/) (external)
 - [Transactions](Transactions)
 - [Examples](Examples)
 - [Architecture](Architecture)
